@@ -25,3 +25,24 @@ def test_new_and_current_databases_start(tmp_path):
         with database.engine.connect() as connection:
             assert connection.exec_driver_sql("PRAGMA user_version").scalar() == SCHEMA_VERSION
         database.engine.dispose()
+
+
+def test_frontend_never_serves_files_outside_its_folder(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from fastapi import HTTPException
+
+    from app import main
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("app")
+    (dist / "favicon.svg").write_text("icon")
+    (tmp_path / "secret.env").write_text("GROQ_API_KEY=secret")
+    monkeypatch.setattr(main, "FRONTEND_DIR", dist)
+
+    assert Path(main.frontend("favicon.svg").path) == (dist / "favicon.svg").resolve()
+    assert Path(main.frontend("../secret.env").path) == dist / "index.html"
+    assert Path(main.frontend("panel").path) == dist / "index.html"
+    with pytest.raises(HTTPException):
+        main.frontend("api/unknown")

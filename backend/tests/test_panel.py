@@ -178,8 +178,12 @@ def test_login_sets_a_strict_http_only_cookie_and_logout_ends_it(seeded):
     cookie = response.headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie
     assert admin.get("/api/auth/me").json() == {"admin": True, "login_available": True}
+    token = admin.cookies.get("admin_session")
     admin.post("/api/auth/logout")
     assert admin.get("/api/auth/me").json()["admin"] is False
+    copied = TestClient(seeded.app)
+    copied.cookies.set("admin_session", token)  # a copied cookie stops working too: the server forgot the token
+    assert copied.get("/api/auth/me").json()["admin"] is False
 
 
 def test_wrong_password_and_forged_cookie_are_rejected(seeded):
@@ -213,11 +217,15 @@ def test_expired_admin_session_is_rejected(seeded):
 
 
 def test_seed_runs_once_a_day(seeded):
+    def times():
+        with seeded.database.read() as session:
+            return session.scalars(select(Message.sent_at).where(Message.channel == "demo").order_by(Message.id)).all()
+
     with seeded.database.read() as session:
         first = session.scalars(select(Conversation.id).where(Conversation.channel == "demo")).all()
+    before = times()
     demo_data.seed(seeded.database)
-    with seeded.database.read() as session:
-        assert session.scalars(select(Conversation.id).where(Conversation.channel == "demo")).all() == first
+    assert times() == before  # less than a day old: left as it was
     with seeded.database.write() as session:
         for message in session.scalars(select(Message).where(Message.channel == "demo")):
             message.sent_at -= timedelta(days=2)
