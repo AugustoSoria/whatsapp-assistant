@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.assistant.engine import MAX_TOOL_ROUNDS
 from app.assistant.llm import LLMReply, ToolCall
-from app.db.models import Appointment, Conversation
+from app.db.models import Appointment, Conversation, Message
 from app.db.models import utcnow
 from app.services import appointments, conversations, schedule
 from tests.conftest import wa_message, wa_payload
@@ -164,3 +164,19 @@ def test_confirmation_in_spanish_uses_the_exact_stored_time(env):
     confirmation = env.whatsapp.sent[1][1]
     assert confirmation.startswith("✅ Cita reservada: Limpieza dental con")
     assert schedule.local_label(appointment.starts_at, "es") in confirmation
+
+
+def test_typing_stays_on_until_the_handover_reply_is_saved(env):
+    """The handover is recorded during the model's turn, before its last reply: the visitor must not see silence."""
+    env.client.post("/api/chat/messages", json={"text": "I want a person"})
+    with env.database.write() as session:
+        conversation = session.scalar(select(Conversation))
+        conversation.status, conversation.handoff_at = "human", utcnow()  # as request_human does, mid-turn
+    state = env.client.get("/api/chat/messages").json()
+    assert state["typing"] is True and state["handed_off"] is True
+
+    env.client.post("/api/chat/messages", json={"text": "Hello?"})  # after the handover: nobody is typing
+    with env.database.write() as session:
+        for message in session.scalars(select(Message).where(Message.text == "I want a person")):
+            message.status = "done"
+    assert env.client.get("/api/chat/messages").json()["typing"] is False

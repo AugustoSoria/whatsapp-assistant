@@ -90,7 +90,13 @@ def get_messages(request: Request, after: int = 0, token: SessionCookie = None) 
         ).all()
     return ChatState(
         messages=[ChatMessage(id=m.id, role=m.role, text=m.text, sent_at=m.sent_at) for m in rows if m.id > after],
-        typing=conversation.status == "bot" and any(m.role == "user" and m.status == "pending" for m in rows),
+        # Pending messages from before a handover still get the assistant's last reply; later ones do not.
+        typing=any(
+            m.role == "user"
+            and m.status == "pending"
+            and (conversation.status == "bot" or (conversation.handoff_at and m.sent_at <= conversation.handoff_at))
+            for m in rows
+        ),
         handed_off=conversation.status == "human",
     )
 
