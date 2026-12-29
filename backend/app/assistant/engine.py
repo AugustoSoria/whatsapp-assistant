@@ -11,7 +11,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from app.assistant import prompts
-from app.assistant.llm import LLM, LLMError
+from app.assistant.llm import LLM, BudgetExceeded, LLMError
 from app.assistant.tools import Toolbox
 from app.config import get_settings
 from app.knowledge import language as language_detector
@@ -98,7 +98,8 @@ class Assistant:
             except LLMError as exc:
                 logger.error("The model could not answer: %s", exc)
                 contact = {"phone": settings.business_phone, "email": settings.business_email}
-                replies.append(Reply(prompts.fixed_text(prompts.UNAVAILABLE, language, **contact), "notice"))
+                notice = prompts.DAILY_LIMIT if isinstance(exc, BudgetExceeded) else prompts.UNAVAILABLE
+                replies.append(Reply(prompts.fixed_text(notice, language, **contact), "notice"))
         if toolbox and toolbox.confirmed:
             # First, and also when the model failed after booking: the patient must know it is done.
             replies[:0] = [Reply(prompts.confirmation_text(e, language, settings.business_phone)) for e in toolbox.confirmed]

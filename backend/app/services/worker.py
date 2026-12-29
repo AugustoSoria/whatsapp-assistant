@@ -132,7 +132,11 @@ class Worker:
         calendar = f"web:{conversation_id}" if channel == "web" else "live"
         toolbox = Toolbox(self._db, conversation_id, calendar, pending[-1].id, phone, utcnow())
         result = self._assistant.respond(
-            history=[Turn(m.role, m.text) for m in reversed(history)],
+            # What the clinic's team wrote is part of the conversation the assistant takes over again.
+            history=[
+                Turn("assistant", f"(Message from the clinic's team) {m.text}") if m.role == "staff" else Turn(m.role, m.text)
+                for m in reversed(history)
+            ],
             incoming=[Incoming(m.text, readable=m.kind == "text") for m in pending],
             language=language,
             toolbox=toolbox,
@@ -158,7 +162,7 @@ class Worker:
     def _deliver(self, conversation_id: int) -> None:
         with self._db.read() as session:
             conversation = session.get(Conversation, conversation_id)
-            outgoing = session.scalars(self._pending(conversation_id, "assistant").order_by(Message.id)).all()
+            outgoing = session.scalars(self._pending(conversation_id, "assistant", "staff").order_by(Message.id)).all()
         for message in outgoing:
             if message.next_attempt_at > utcnow():
                 return  # keeps the order: later replies wait for this one
@@ -199,7 +203,7 @@ class Worker:
         return timedelta(seconds=_RETRY_DELAYS[min(attempts, len(_RETRY_DELAYS)) - 1])
 
     @staticmethod
-    def _pending(conversation_id: int, role: str):
+    def _pending(conversation_id: int, *roles: str):
         return select(Message).where(
-            Message.conversation_id == conversation_id, Message.role == role, Message.status == "pending"
+            Message.conversation_id == conversation_id, Message.role.in_(roles), Message.status == "pending"
         )

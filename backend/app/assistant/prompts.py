@@ -50,6 +50,13 @@ TEXT_ONLY = {
     "archivos. ¿Podría escribir su consulta?",
 }
 
+DAILY_LIMIT = {
+    "en": "This demo has reached its usage limit for today, so I can't answer right now. Please try again "
+    "tomorrow, or contact our team at {phone} or {email}.",
+    "es": "Esta demo alcanzó su límite de uso de hoy, así que no puedo responder en este momento. Intente de nuevo "
+    "mañana o comuníquese con nuestro equipo al {phone} o a {email}.",
+}
+
 UNAVAILABLE = {
     "en": "Sorry, I'm having a technical problem and can't answer right now. Please try again in a few minutes, "
     "or contact our team at {phone} or {email}.",

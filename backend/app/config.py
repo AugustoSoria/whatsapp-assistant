@@ -53,8 +53,25 @@ class Settings(BaseSettings):
     # WhatsApp only allows free-form replies within 24 hours of the user's last message.
     max_message_age_hours: int = 23
 
-    # Web simulator
+    # Web simulator and panel
     cookie_secure: bool = False
+    # Behind a proxy or CDN, the header with the visitor's real IP. Empty: the connection's IP.
+    client_ip_header: str = ""
+    # scrypt hash of the panel password: python -m app.cli hash-password. Empty: no admin login.
+    admin_password_hash: str = ""
+    admin_session_hours: int = 12
+
+    # Limits for the public demo (0 = no limit)
+    chat_messages_per_minute: int = 6
+    chat_messages_per_hour_per_ip: int = 40
+    chat_messages_per_hour_per_session: int = 25
+    panel_actions_per_hour_per_ip: int = 60
+    login_attempts_per_15_minutes: int = 5
+    # About USD 0.10 a day with gpt-oss-120b at Groq's December 2026 prices.
+    daily_token_limit: int = 250_000
+    # Web conversations (and their appointments and contacts) are deleted after this long without activity.
+    web_session_ttl_hours: int = 24
+    cleanup_interval_minutes: int = 10
 
     @property
     def database_url(self) -> str:

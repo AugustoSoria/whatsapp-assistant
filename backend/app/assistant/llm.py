@@ -10,6 +10,10 @@ class LLMError(Exception):
     pass
 
 
+class BudgetExceeded(LLMError):
+    """The daily spending cap was reached (see services/usage.py)."""
+
+
 @dataclass(frozen=True)
 class ToolCall:
     id: str

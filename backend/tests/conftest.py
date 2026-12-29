@@ -7,6 +7,8 @@ os.environ.update(
     WHATSAPP_ACCESS_TOKEN="test-token",
     WHATSAPP_APP_SECRET="test-secret",
     WHATSAPP_VERIFY_TOKEN="test-verify",
+    # Hash of "correct horse battery staple".
+    ADMIN_PASSWORD_HASH="scrypt:16384:8:1:+Jq4ikWuC4jDQita6kr4zw==:PzKskkU5t/DUgnuCxnCI/nxPvAkM05xQEcAtNzdUTaVRvwDoBgc2oM7FYeg+YiRlGFi4l0+hNAVERAYVjUGdBw==",
 )
 
 import hashlib
@@ -21,7 +23,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.api import chat, webhook
+from app.api import auth, chat, panel, webhook
 from app.assistant.engine import Assistant
 from app.assistant.llm import LLMReply
 from app.channels.base import Recipient
@@ -112,8 +114,8 @@ def env(tmp_path):
     knowledge = KnowledgeBase(load_directory(get_settings().knowledge_dir), FakeEmbedder())
     worker = Worker(database, Assistant(knowledge, llm), {"web": WebChannel(), "whatsapp": whatsapp})
     app = FastAPI()
-    app.include_router(webhook.router)
-    app.include_router(chat.router)
+    for router in (webhook.router, chat.router, panel.router, auth.router):
+        app.include_router(router)
     app.state.database, app.state.worker = database, worker
     with TestClient(app) as client:
         yield Env(client, app, database, worker, llm, whatsapp)
@@ -146,3 +148,13 @@ def wa_payload(*messages, statuses=(), phone_number_id="PHONE_ID"):
         "statuses": list(statuses),
     }
     return {"object": "whatsapp_business_account", "entry": [{"id": "1", "changes": [{"field": "messages", "value": value}]}]}
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    """The limiter lives in memory for the whole process: each test starts with no recorded uses."""
+    from app.services.limits import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()

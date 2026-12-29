@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, TypeDecorator, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, TypeDecorator, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -54,8 +54,10 @@ class Message(Base):
     """
     A chat message, and also the work queue: `status` says what is left to do with it.
 
-    Incoming (role "user"):      pending -> done | expired
-    Outgoing (role "assistant"): pending -> sent -> delivered -> read | failed
+    Incoming (role "user"):                 pending -> done | expired
+    Outgoing (role "assistant" or "staff"): pending -> sent -> delivered -> read | failed
+
+    "staff" is a person of the clinic replying from the panel.
     """
 
     __tablename__ = "messages"
@@ -140,3 +142,22 @@ class PendingAction(Base):
     proposed_in_turn: Mapped[int]
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | done | replaced
+
+
+class LlmUsage(Base):
+    """Tokens spent per day (UTC), for the daily cap."""
+
+    __tablename__ = "llm_usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    tokens: Mapped[int] = mapped_column(default=0)
+    calls: Mapped[int] = mapped_column(default=0)
+
+
+class AdminSession(Base):
+    """A logged-in admin. Only a hash of the cookie's token is stored."""
+
+    __tablename__ = "admin_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)

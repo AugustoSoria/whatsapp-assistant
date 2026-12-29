@@ -8,7 +8,7 @@ from app.config import get_settings
 from app.db.models import Base
 
 # Raise it whenever a table changes.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class Database:

@@ -1,22 +1,24 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
-from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.api import chat, webhook
+from app.api import auth, chat, panel, webhook
 from app.assistant.engine import Assistant
 from app.assistant.llm import GroqLLM
 from app.channels.base import Channel
 from app.channels.web import WebChannel
 from app.channels.whatsapp import WhatsAppChannel
-from app.config import get_settings
+from app.config import BACKEND_DIR, get_settings
 from app.db.session import open_database
 from app.knowledge.chunker import load_directory
 from app.knowledge.embeddings import E5Embedder
 from app.knowledge.search import KnowledgeBase
+from app.services import cleanup, demo_data
+from app.services.usage import BudgetedLLM
 from app.services.worker import Worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -52,23 +54,42 @@ def build_channels() -> dict[str, Channel]:
     return channels
 
 
+async def maintenance_loop(database) -> None:
+    """Deletes old demo sessions and refreshes the fictional data, every few minutes."""
+    while True:
+        try:
+            await asyncio.to_thread(cleanup.run, database)
+            await asyncio.to_thread(demo_data.seed, database)
+        except Exception:
+            logger.exception("Maintenance failed; it runs again later")
+        await asyncio.sleep(get_settings().cleanup_interval_minutes * 60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if not get_settings().groq_api_key:
+    settings = get_settings()
+    if not settings.groq_api_key:
         logger.warning("GROQ_API_KEY is missing in .env: the assistant cannot answer questions")
-    app.state.database = open_database()
-    app.state.worker = Worker(app.state.database, Assistant(build_knowledge(), GroqLLM()), build_channels())
-    task = asyncio.create_task(app.state.worker.run())
+    if not settings.admin_password_hash:
+        logger.warning("ADMIN_PASSWORD_HASH is missing in .env: the panel only shows demo data")
+    database = open_database()
+    app.state.database = database
+    llm = BudgetedLLM(GroqLLM(), database, settings.daily_token_limit)
+    app.state.worker = Worker(database, Assistant(build_knowledge(), llm), build_channels())
+    tasks = [asyncio.create_task(app.state.worker.run()), asyncio.create_task(maintenance_loop(database))]
     yield
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
+    for task in tasks:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     await app.state.worker.stop()
 
 
-app = FastAPI(title="Quillwater Dental assistant (demo)", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Quillwater Dental assistant (demo)", version="0.3.0", lifespan=lifespan)
 app.include_router(webhook.router)
 app.include_router(chat.router)
+app.include_router(panel.router)
+app.include_router(auth.router)
 
 
 @app.get("/api/health", tags=["health"])
@@ -76,7 +97,21 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/", include_in_schema=False)
-def simulator() -> FileResponse:
-    """Minimal simulator. The React one replaces it in stage 3."""
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+FRONTEND_DIR = BACKEND_DIR.parent / "frontend" / "dist"
+
+if (FRONTEND_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def frontend(path: str) -> FileResponse:
+    """The React app (simulator and panel). Unknown paths get index.html, so /panel works on reload."""
+    if path.startswith(("api/", "webhooks/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    index = FRONTEND_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=503, detail="The frontend is not built: run npm run build in frontend/")
+    file = (FRONTEND_DIR / path).resolve()
+    if path and file.is_file() and file.is_relative_to(FRONTEND_DIR.resolve()):
+        return FileResponse(file)  # favicon and other files in public/
+    return FileResponse(index)
