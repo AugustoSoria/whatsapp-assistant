@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest==9.1.1  # 9.2.0 has an INTERNALERROR (NodeId._str_cache)
+psutil==7.2.2  # memory measurement in eval
