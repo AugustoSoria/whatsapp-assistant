@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/panel", tags=["panel"])
 
 class ConversationSummary(BaseModel):
     id: int
-    channel: Literal["whatsapp", "web", "demo"] | str
+    channel: Literal["whatsapp", "twilio", "web", "demo"] | str
     name: str
     phone: str | None
     status: Literal["bot", "human"] | str
@@ -167,7 +167,8 @@ def list_appointments(viewer: ViewerDep, db: DatabaseDep) -> list[AppointmentRow
         AppointmentRow(
             id=a.id, starts_at=a.starts_at, ends_at=a.ends_at, service=SERVICES[a.service].name,
             dentist=DENTISTS[a.dentist].name, patient_name=a.patient_name,
-            source="whatsapp" if channel == "whatsapp" else "web", is_own=a.conversation_id == viewer.own_conversation_id,
+            source="whatsapp" if channel in ("whatsapp", "twilio") else "web",
+            is_own=a.conversation_id == viewer.own_conversation_id,
         )
         for a, channel in real
     ]

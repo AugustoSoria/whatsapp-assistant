@@ -451,6 +451,7 @@ function Badge({ tone, children }: { tone: "brand" | "amber" | "stone" | "green"
 
 function ChannelBadge({ channel }: { channel: ConversationSummary["channel"] }) {
   if (channel === "whatsapp") return <Badge tone="green">WhatsApp</Badge>;
+  if (channel === "twilio") return <Badge tone="green">WhatsApp · Twilio</Badge>;
   if (channel === "web") return <Badge tone="brand">Web demo</Badge>;
   return <Badge tone="stone">Fictional</Badge>;
 }

@@ -7,6 +7,10 @@ os.environ.update(
     WHATSAPP_ACCESS_TOKEN="test-token",
     WHATSAPP_APP_SECRET="test-secret",
     WHATSAPP_VERIFY_TOKEN="test-verify",
+    TWILIO_ACCOUNT_SID="AC_test",
+    TWILIO_AUTH_TOKEN="twilio-test-token",
+    TWILIO_WHATSAPP_FROM="whatsapp:+14155238886",
+    TWILIO_WEBHOOK_URL="https://demo.example.com/webhooks/twilio",
     # Hash of "correct horse battery staple".
     ADMIN_PASSWORD_HASH="scrypt:16384:8:1:+Jq4ikWuC4jDQita6kr4zw==:PzKskkU5t/DUgnuCxnCI/nxPvAkM05xQEcAtNzdUTaVRvwDoBgc2oM7FYeg+YiRlGFi4l0+hNAVERAYVjUGdBw==",
 )
@@ -23,7 +27,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.api import auth, chat, panel, webhook
+from app.api import auth, chat, panel, twilio_webhook, webhook
 from app.assistant.engine import Assistant
 from app.assistant.llm import LLMReply
 from app.channels.base import Recipient
@@ -90,6 +94,7 @@ class Env:
     worker: Worker
     llm: FakeLLM
     whatsapp: FakeWhatsApp
+    twilio: FakeWhatsApp
 
     def work(self):
         for conversation_id in self.worker.due_conversations():
@@ -112,13 +117,16 @@ def env(tmp_path):
     database.create_tables()
     llm, whatsapp = FakeLLM(), FakeWhatsApp()
     knowledge = KnowledgeBase(load_directory(get_settings().knowledge_dir), FakeEmbedder())
-    worker = Worker(database, Assistant(knowledge, llm), {"web": WebChannel(), "whatsapp": whatsapp})
+    twilio = FakeWhatsApp(name="twilio")
+    worker = Worker(
+        database, Assistant(knowledge, llm), {"web": WebChannel(), "whatsapp": whatsapp, "twilio": twilio}
+    )
     app = FastAPI()
-    for router in (webhook.router, chat.router, panel.router, auth.router):
+    for router in (webhook.router, twilio_webhook.router, chat.router, panel.router, auth.router):
         app.include_router(router)
     app.state.database, app.state.worker = database, worker
     with TestClient(app) as client:
-        yield Env(client, app, database, worker, llm, whatsapp)
+        yield Env(client, app, database, worker, llm, whatsapp, twilio)
     database.engine.dispose()
 
 

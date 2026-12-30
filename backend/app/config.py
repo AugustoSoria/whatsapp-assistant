@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = "v27.0"
 
+    # WhatsApp through Twilio (the Sandbox works too)
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    # The sender, as Twilio writes it. The Sandbox's shared number is whatsapp:+14155238886.
+    twilio_whatsapp_from: str = ""
+    # The exact public URL set in Twilio for incoming messages, ending in /webhooks/twilio. The signature is
+    # checked against it, because behind a tunnel or proxy the server sees a different URL.
+    twilio_webhook_url: str = ""
+
     # Message processing
     max_message_chars: int = 1000
     worker_concurrency: int = 4

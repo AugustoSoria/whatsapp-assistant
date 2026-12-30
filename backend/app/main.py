@@ -6,10 +6,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, chat, panel, webhook
+from app.api import auth, chat, panel, twilio_webhook, webhook
 from app.assistant.engine import Assistant
 from app.assistant.llm import GroqLLM
 from app.channels.base import Channel
+from app.channels.twilio import TwilioChannel
 from app.channels.web import WebChannel
 from app.channels.whatsapp import WhatsAppChannel
 from app.config import BACKEND_DIR, get_settings
@@ -51,6 +52,21 @@ def build_channels() -> dict[str, Channel]:
         channels["whatsapp"] = WhatsAppChannel(
             settings.whatsapp_phone_number_id, settings.whatsapp_access_token, settings.whatsapp_api_version
         )
+
+    twilio_settings = {
+        "TWILIO_ACCOUNT_SID": settings.twilio_account_sid,
+        "TWILIO_AUTH_TOKEN": settings.twilio_auth_token,
+        "TWILIO_WHATSAPP_FROM": settings.twilio_whatsapp_from,
+        "TWILIO_WEBHOOK_URL": settings.twilio_webhook_url,
+    }
+    missing = [name for name, value in twilio_settings.items() if not value]
+    if missing:
+        logger.warning("Twilio is off. Missing in .env: %s", ", ".join(missing))
+    else:
+        channels["twilio"] = TwilioChannel(
+            settings.twilio_account_sid, settings.twilio_auth_token, settings.twilio_whatsapp_from,
+            twilio_webhook.status_callback_url(),
+        )
     return channels
 
 
@@ -87,6 +103,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Quillwater Dental assistant (demo)", version="0.3.0", lifespan=lifespan)
 app.include_router(webhook.router)
+app.include_router(twilio_webhook.router)
 app.include_router(chat.router)
 app.include_router(panel.router)
 app.include_router(auth.router)

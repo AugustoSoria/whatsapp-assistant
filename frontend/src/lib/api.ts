@@ -17,7 +17,7 @@ export interface ChatState {
 
 export interface ConversationSummary {
   id: number;
-  channel: "whatsapp" | "web" | "demo";
+  channel: "whatsapp" | "twilio" | "web" | "demo";
   name: string;
   phone: string | null;
   status: "bot" | "human";
