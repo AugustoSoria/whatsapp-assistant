@@ -199,5 +199,15 @@
    "\\bvos\\b|escribís|querés|podés"
   ],
   "language": "es"
+ },
+ {
+  "id": "saturday-child-es",
+  "question": "Hola, ¿atienden los sábados? Quiero un turno para mi hijo.",
+  "section": "Opening hours",
+  "must": [
+   "s[aá]bado",
+   "9"
+  ],
+  "language": "es"
  }
 ]

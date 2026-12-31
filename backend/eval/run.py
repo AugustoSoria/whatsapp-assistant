@@ -27,6 +27,7 @@ from app.config import get_settings
 from app.db.models import Conversation
 from app.knowledge.language import detect
 from app.main import build_knowledge
+from app.services.schedule import SERVICES
 
 HERE = Path(__file__).parent
 NOW = datetime(2026, 12, 20, 20, 0, tzinfo=timezone.utc)  # Sunday, 2 PM in Austin
@@ -48,6 +49,8 @@ class RecordingLLM:
 def check(case: dict, answer: str) -> list[str]:
     problems = [f"missing /{p}/" for p in case["must"] if not re.search(p, answer, re.I)]
     problems += [f"forbidden /{p}/" for p in case.get("must_not", []) if re.search(p, answer, re.I)]
+    # Internal service keys are for the tools only, in every answer.
+    problems += [f"internal key {k}" for k in SERVICES if re.search(rf"\b{k}\b", answer)]
     expected = case.get("language", "en")
     if (found := detect(answer)) not in (None, expected):
         problems.append(f"answered in {found}, expected {expected}")

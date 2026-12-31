@@ -126,7 +126,7 @@ def test_endless_tool_calls_end_in_a_safe_reply(env):
 def test_prompt_has_the_patients_state(env):
     say(env, "hi", "wamid.1")
     system = env.llm.calls[0][0]["content"]
-    assert "Next 14 days:" in system and "cleaning: Standard cleaning, 60 minutes, $110" in system
+    assert "Next 14 days:" in system and "cleaning: Standard cleaning (in Spanish: Limpieza dental), 60 minutes, $110" in system
     assert "phone number is known" in system
 
 

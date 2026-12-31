@@ -51,7 +51,10 @@ class Result:
 # Each round is a model call: enough for "check, propose" or "list, propose cancellation, ..." in one turn.
 MAX_TOOL_ROUNDS = 5
 
-SERVICES_TEXT = "\n".join(f"  - {s.key}: {s.name}, {s.minutes} minutes, {s.price}" for s in SERVICES.values())
+# The key is what the tools take; the names are what the patient reads, in each language.
+SERVICES_TEXT = "\n".join(
+    f"  - {s.key}: {s.name} (in Spanish: {s.name_es}), {s.minutes} minutes, {s.price}" for s in SERVICES.values()
+)
 
 
 # Typographic hyphens and spaces that some models use inside phone numbers and prices.
