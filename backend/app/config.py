@@ -43,7 +43,8 @@ class Settings(BaseSettings):
 
     @property
     def embedding_dir(self) -> Path:
-        return (self.models_dir or self.data_dir / "models") / "e5-small"
+        # One folder per revision: a new revision is downloaded, never mixed with the files of the old one.
+        return (self.models_dir or self.data_dir / "models") / f"e5-small-{self.embedding_revision[:12]}"
 
     # WhatsApp Cloud API
     whatsapp_phone_number_id: str = ""

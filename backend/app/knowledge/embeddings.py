@@ -12,24 +12,31 @@ from app.config import get_settings
 MAX_TOKENS = 512
 
 
+def model_file(filename: str) -> Path:
+    """
+    Path of a model file, downloaded only if it is missing. A file that is there is read as it is, with no
+    call to the Hub library: that call writes lock files, and in the image the model folder is read-only.
+    The folder is per revision (see Settings.embedding_dir), and a download only appears there once complete.
+    """
+    settings = get_settings()
+    path = settings.embedding_dir / filename
+    if path.is_file():
+        return path
+    return Path(hf_hub_download(
+        settings.embedding_repo, filename, revision=settings.embedding_revision, local_dir=settings.embedding_dir
+    ))
+
+
 class E5Embedder:
     def __init__(self) -> None:
         settings = get_settings()
 
-        def download(filename: str) -> str:
-            kwargs = {"revision": settings.embedding_revision, "local_dir": settings.embedding_dir}
-            try:
-                # Skips the network when the file is already there.
-                return hf_hub_download(settings.embedding_repo, filename, local_files_only=True, **kwargs)
-            except FileNotFoundError:
-                return hf_hub_download(settings.embedding_repo, filename, **kwargs)
-
-        self._tokenizer = Tokenizer.from_file(str(Path(download("tokenizer.json"))))
+        self._tokenizer = Tokenizer.from_file(str(model_file("tokenizer.json")))
         self._tokenizer.enable_truncation(MAX_TOKENS)
         options = ort.SessionOptions()
         options.enable_cpu_mem_arena = False  # trades a little speed for memory that is given back
         self._session = ort.InferenceSession(
-            download(settings.embedding_file), options, providers=["CPUExecutionProvider"]
+            str(model_file(settings.embedding_file)), options, providers=["CPUExecutionProvider"]
         )
         self._inputs = {i.name for i in self._session.get_inputs()}
 
