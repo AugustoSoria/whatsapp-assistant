@@ -257,7 +257,8 @@ class Toolbox:
             return {
                 "status": "waiting_for_confirmation",
                 "summary": self._describe(session, action),
-                "next_step": "Tell the patient these details and ask them to confirm. It is NOT booked yet.",
+                "next_step": self._next_step(action, "Tell the patient these details and ask them to confirm. "
+                                             "It is NOT booked yet."),
             }
 
     def _list_my_appointments(self, args: ListMyAppointments) -> dict:
@@ -278,7 +279,7 @@ class Toolbox:
             result = {
                 "status": "waiting_for_confirmation",
                 "summary": self._describe(session, action),
-                "next_step": "Ask the patient to confirm the cancellation. It is NOT cancelled yet.",
+                "next_step": self._next_step(action, "Ask the patient to confirm the cancellation. It is NOT cancelled yet."),
             }
             if appointments.late_cancellation(appointment, self._now):
                 result["late_cancellation_fee"] = "Less than 24 hours' notice: a $40 fee applies (not for emergencies)."
@@ -346,6 +347,11 @@ class Toolbox:
         )
 
     def _save_pending(self, session, kind: str, data: dict) -> PendingAction:
+        current = self._pending(session)
+        if current is not None and current.kind == kind and json.loads(current.data) == data:
+            # The same proposal again (models do repeat themselves): keep the original, and the turn it was
+            # shown in. Replacing it would reset that turn and block the confirmation forever.
+            return current
         session.execute(
             update(PendingAction)
             .where(PendingAction.conversation_id == self._conversation_id, PendingAction.status == "pending")
@@ -358,6 +364,13 @@ class Toolbox:
         session.add(action)
         session.flush()
         return action
+
+    def _next_step(self, action: PendingAction, first_time: str) -> str:
+        if action.proposed_in_turn < self._turn_id:
+            # Repeated: the patient already saw these details in an earlier message.
+            return ("The patient already saw exactly these details in an earlier message. If their latest message "
+                    "confirms them, call confirm_pending_action now instead of asking again.")
+        return first_time
 
     def _describe(self, session, action: PendingAction) -> str:
         data = json.loads(action.data)

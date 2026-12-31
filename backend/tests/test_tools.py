@@ -223,3 +223,18 @@ def test_context_lists_the_patients_own_booked_appointments(db):
     assert "upcoming appointments (already booked): #1 Standard cleaning" in context
     assert "Nothing is waiting" in context
     assert "no upcoming appointments" in toolbox(db, conversation_id=2, turn=20).context()
+
+
+def test_identical_proposal_keeps_the_original_turn(db):
+    proposal(db, toolbox(db, turn=10))
+    proposal(db, toolbox(db, turn=11))  # repeated word for word in the patient's next message
+    assert call(toolbox(db, turn=11), "confirm_pending_action")["status"] == "booked"
+
+
+def test_repeated_proposal_tells_the_model_it_can_confirm(db):
+    first, _ = proposal(db, toolbox(db, turn=10))
+    assert "ask them to confirm" in first["next_step"]
+    again, _ = proposal(db, toolbox(db, turn=11))
+    assert "call confirm_pending_action now" in again["next_step"]
+    same_turn, _ = proposal(db, toolbox(db, turn=10))
+    assert "ask them to confirm" in same_turn["next_step"]  # not yet shown to the patient

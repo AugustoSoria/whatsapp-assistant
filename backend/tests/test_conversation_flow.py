@@ -180,3 +180,35 @@ def test_typing_stays_on_until_the_handover_reply_is_saved(env):
         for message in session.scalars(select(Message).where(Message.text == "I want a person")):
             message.status = "done"
     assert env.client.get("/api/chat/messages").json()["typing"] is False
+
+
+def test_repeating_the_same_proposal_does_not_block_the_confirmation(env):
+    """
+    Seen in a real test: the model proposed the same cancellation again in every reply, before confirming.
+    Each new proposal reset its turn, so the confirmation was always "in the same turn" and the patient
+    was stuck. An identical proposal keeps the original one.
+    """
+    slot = next_free_cleaning(env)
+    env.llm.script = [tool("propose_appointment", **slot), LLMReply("Shall I book it?"),
+                      tool("confirm_pending_action"), LLMReply("Booked.")]
+    say(env, "Book me a cleaning, I'm Ana Pérez", "wamid.1")
+    say(env, "Yes", "wamid.2")
+    [appointment] = booked(env)
+
+    for number, text in enumerate(["I need to cancel my appointment", "Yes, cancel it", "yes"], start=3):
+        env.llm.script = [tool("propose_cancellation", appointment_id=appointment.id),
+                          tool("confirm_pending_action"), LLMReply("Please confirm.")]
+        say(env, text, f"wamid.{number}")
+        if number == 3:
+            assert len(booked(env)) == 1  # the first message only shows the details
+    assert booked(env) == []  # cancelled at the latest on the patient's second message
+
+
+def test_a_different_proposal_still_needs_its_own_confirmation(env):
+    slot = next_free_cleaning(env)
+    env.llm.script = [tool("propose_appointment", **slot), LLMReply("Shall I book it?")]
+    say(env, "Book me a cleaning, I'm Ana Pérez", "wamid.1")
+    changed = {**slot, "patient_name": "Bo Li"}
+    env.llm.script = [tool("propose_appointment", **changed), tool("confirm_pending_action"), LLMReply("ok")]
+    say(env, "Actually it's for Bo Li, book it", "wamid.2")
+    assert booked(env) == []  # the new details were not shown to the patient before confirming
