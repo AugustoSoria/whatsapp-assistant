@@ -31,33 +31,28 @@ A small clinic gets the same questions all day: prices, opening hours, insurance
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     P([Patient on WhatsApp]) --> META[Meta WhatsApp Cloud API]
     P --> TW[Twilio WhatsApp]
     V([Visitor in the browser]) --> WEB[React chat]
+    STAFF([Clinic staff]) --> PANEL[Staff panel]
 
-    subgraph Server [FastAPI, one process]
-        HOOK[Webhooks<br/>signature check, deduplication]
-        API[Chat and panel API]
-        Q[(SQLite<br/>messages = work queue,<br/>appointments, contacts)]
+    subgraph Server [FastAPI server, one process]
+        IN[Webhooks and API<br/>signature check, deduplication]
+        Q[(SQLite<br/>message queue, appointments, contacts)]
         W[Worker]
         A[Assistant<br/>tool loop]
         KB[Hybrid search<br/>embeddings + BM25]
+        IN --> Q --> W --> A
+        A <--> KB
+        A -- tools --> Q
     end
 
-    META --> HOOK
-    TW --> HOOK
-    WEB --> API
-    HOOK --> Q
-    API --> Q
-    Q --> W --> A
-    A <--> KB
+    META --> IN
+    TW --> IN
+    WEB --> IN
+    PANEL --> IN
     A <--> LLM[Groq<br/>gpt-oss-120b]
-    A -- tools --> Q
-    W -- reply --> META
-    W -- reply --> TW
-    W -- reply --> API
-    STAFF([Clinic staff]) --> PANEL[Staff panel] --> API
 ```
 
 1. A message comes in through a webhook (Meta or Twilio) or the web chat. The server checks the signature and drops duplicate deliveries. It then saves the message and answers the webhook straight away.
