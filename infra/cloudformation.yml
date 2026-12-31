@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  WhatsApp assistant demo, on an existing EC2 instance that already runs Docker (shared with another app).
+  Adds a firewall rule for its port, read access to its SSM parameters, and a CloudFront distribution for HTTPS.
+
+#   browser / WhatsApp webhooks --HTTPS--> CloudFront --HTTP:8080--> EC2 (Docker: FastAPI)
+#
+# Before running infra/setup.sh on the instance, store the production .env in SSM as a SecureString:
+#   python infra/push_env.py
+
+Parameters:
+  ElasticIp:
+    Type: String
+    Description: The instance's Elastic IP (CloudFront needs its DNS name, built from it).
+    AllowedPattern: ^\d+\.\d+\.\d+\.\d+$
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: The instance's security group.
+  InstanceRoleName:
+    Type: String
+    Description: Name of the instance's IAM role (it gets read access to /whatsapp-assistant/*).
+  AppPort:
+    Type: Number
+    Default: 8080
+    MinValue: 1024
+    MaxValue: 65535
+  CloudFrontPrefixListId:
+    Type: String
+    Description: AWS-managed list of CloudFront origin-facing IPs. pl-3b927c52 is the one for us-east-1.
+    Default: pl-3b927c52
+    AllowedPattern: ^pl-[0-9a-f]+$
+
+Conditions:
+  IsUsEast1: !Equals [!Ref AWS::Region, us-east-1]
+
+Resources:
+  # Only CloudFront reaches the app: nobody can skip it or fake the visitor IP used by the rate limits.
+  AppPortFromCloudFront:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SecurityGroupId
+      IpProtocol: tcp
+      FromPort: !Ref AppPort
+      ToPort: !Ref AppPort
+      SourcePrefixListId: !Ref CloudFrontPrefixListId
+      Description: WhatsApp assistant from CloudFront
+
+  ReadAppParameters:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: whatsapp-assistant-read-parameters
+      Roles: [!Ref InstanceRoleName]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ssm:GetParameter
+            Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/whatsapp-assistant/*
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: WhatsApp assistant demo
+        PriceClass: PriceClass_100
+        HttpVersion: http2and3
+        Origins:
+          - Id: ec2
+            DomainName: !If
+              - IsUsEast1
+              - !Sub
+                - ec2-${Dashed}.compute-1.amazonaws.com
+                - Dashed: !Join ["-", !Split [".", !Ref ElasticIp]]
+              - !Sub
+                - ec2-${Dashed}.${AWS::Region}.compute.amazonaws.com
+                - Dashed: !Join ["-", !Split [".", !Ref ElasticIp]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+              HTTPPort: !Ref AppPort
+              OriginReadTimeout: 30
+        # API, webhooks and pages: never cached, every header and the body go through untouched
+        # (the WhatsApp and Twilio signatures depend on them).
+        DefaultCacheBehavior:
+          TargetOriginId: ec2
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
+          # AllViewerAndCloudFrontHeaders-2022-06: includes CloudFront-Viewer-Address, the visitor's real IP.
+          OriginRequestPolicyId: 33f36d7e-f396-46d9-90e0-52428a34d9dc
+        # The built JavaScript and CSS have a hash in their names: safe to cache.
+        CacheBehaviors:
+          - PathPattern: /assets/*
+            TargetOriginId: ec2
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+      Tags:
+        - { Key: Name, Value: whatsapp-assistant }
+
+Outputs:
+  SiteUrl:
+    Description: The public demo.
+    Value: !Sub https://${Distribution.DomainName}
+  HealthCheck:
+    Value: !Sub https://${Distribution.DomainName}/api/health
+  TwilioWebhookUrl:
+    Description: Twilio Sandbox settings > When a message comes in (POST), and TWILIO_WEBHOOK_URL.
+    Value: !Sub https://${Distribution.DomainName}/webhooks/twilio
+  MetaWebhookUrl:
+    Description: Meta App Dashboard > WhatsApp > Configuration > Callback URL.
+    Value: !Sub https://${Distribution.DomainName}/webhooks/whatsapp

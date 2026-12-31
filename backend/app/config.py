@@ -38,6 +38,12 @@ class Settings(BaseSettings):
 
     # Storage
     data_dir: Path = BACKEND_DIR / "data"
+    # Separate from data_dir: in Docker the model is baked into the image and data_dir is a volume.
+    models_dir: Path | None = None
+
+    @property
+    def embedding_dir(self) -> Path:
+        return (self.models_dir or self.data_dir / "models") / "e5-small"
 
     # WhatsApp Cloud API
     whatsapp_phone_number_id: str = ""

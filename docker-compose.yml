@@ -1,0 +1,16 @@
+# The app alone: HTTPS comes from CloudFront in front of it (see infra/cloudformation.yml).
+# Variables come from .env next to this file (on the server, generated from SSM Parameter Store).
+services:
+  app:
+    build: .
+    env_file: .env
+    ports:
+      - "8080:8000"  # the firewall only lets CloudFront reach this port
+    volumes:
+      - app_data:/app/backend/data
+    restart: unless-stopped
+    # It shares the server with another app: a leak here must not take that one down too.
+    mem_limit: 1g
+
+volumes:
+  app_data:

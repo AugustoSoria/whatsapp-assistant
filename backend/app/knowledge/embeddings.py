@@ -17,7 +17,7 @@ class E5Embedder:
         settings = get_settings()
 
         def download(filename: str) -> str:
-            kwargs = {"revision": settings.embedding_revision, "local_dir": settings.data_dir / "models" / "e5-small"}
+            kwargs = {"revision": settings.embedding_revision, "local_dir": settings.embedding_dir}
             try:
                 # Skips the network when the file is already there.
                 return hf_hub_download(settings.embedding_repo, filename, local_files_only=True, **kwargs)
