@@ -8,6 +8,8 @@ RUN npm run build
 
 # --- 2. The API, which also serves the React app -----------------------------------------------------
 FROM python:3.14-slim
+# setup.sh deletes old images by this label, and never those of the other app on the instance.
+LABEL app=whatsapp-assistant
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

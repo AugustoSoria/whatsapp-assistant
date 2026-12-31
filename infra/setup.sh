@@ -52,7 +52,7 @@ systemctl enable whatsapp-assistant
 systemctl restart whatsapp-assistant
 curl -sf --retry 40 --retry-delay 3 --retry-all-errors http://localhost:8080/api/health
 echo
-# Old images and build cache: the disk is shared with another app.
-docker image prune -f
-docker builder prune -f --filter until=24h
+# Old images of this app only. Docker's build cache is shared with the other app on the instance and has
+# no per-project filter, so it is left alone.
+docker image prune -f --filter label=app=whatsapp-assistant
 echo "=== done"
