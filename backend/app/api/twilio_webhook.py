@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -7,6 +8,8 @@ from app.channels import twilio
 from app.config import get_settings
 from app.db.session import Database
 from app.services import conversations
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/webhooks/twilio", tags=["twilio"])
 
@@ -24,7 +27,13 @@ async def _signed_form(request: Request, url: str) -> dict[str, str]:
     except (UnicodeDecodeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid form")
     settings = get_settings()
-    if not twilio.valid_signature(url, params, request.headers.get("X-Twilio-Signature"), settings.twilio_auth_token):
+    signature = request.headers.get("X-Twilio-Signature")
+    if not twilio.valid_signature(url, params, signature, settings.twilio_auth_token):
+        if signature:
+            logger.warning(
+                "Rejected a Twilio webhook with an invalid signature. If it came from Twilio, check that "
+                "TWILIO_WEBHOOK_URL (%s) is exactly the URL set in Twilio and TWILIO_AUTH_TOKEN is current.", url
+            )
         raise HTTPException(status_code=403, detail="Invalid signature")
     return params
 

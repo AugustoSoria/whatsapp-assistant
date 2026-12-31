@@ -221,3 +221,21 @@ def test_panel_shows_twilio_conversations_and_appointments_as_whatsapp(env):
     assert [(a["source"], a["patient_name"]) for a in real] == [("whatsapp", "Ana Pérez")]
     visitor = TestClient(env.app)
     assert visitor.get("/api/panel/conversations").json() == []  # not for the public demo view
+
+
+def test_webhook_url_without_the_path_keeps_twilio_off_with_a_clear_error(monkeypatch, caplog):
+    """Seen in a real test: the .env had only the tunnel's address, and every message got a silent 403."""
+    from app.config import get_settings
+    from app.main import build_channels
+
+    monkeypatch.setattr(get_settings(), "twilio_webhook_url", "https://example.trycloudflare.com")
+    assert "twilio" not in build_channels()
+    assert any("must be the full URL set in Twilio, ending in /webhooks/twilio" in r.message for r in caplog.records)
+
+    monkeypatch.setattr(get_settings(), "twilio_webhook_url", "https://example.trycloudflare.com/webhooks/twilio/")
+    assert "twilio" in build_channels()
+
+
+def test_rejected_signature_is_explained_in_the_log(env, caplog):
+    post(env, inbound(), url="https://example.trycloudflare.com")  # signed with another URL
+    assert any("check that TWILIO_WEBHOOK_URL" in r.message for r in caplog.records)

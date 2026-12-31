@@ -62,6 +62,12 @@ def build_channels() -> dict[str, Channel]:
     missing = [name for name, value in twilio_settings.items() if not value]
     if missing:
         logger.warning("Twilio is off. Missing in .env: %s", ", ".join(missing))
+    elif not settings.twilio_webhook_url.rstrip("/").endswith(twilio_webhook.router.prefix):
+        # Twilio signs the full URL it calls: with any other value every message is rejected with 403.
+        logger.error(
+            "Twilio is off: TWILIO_WEBHOOK_URL must be the full URL set in Twilio, ending in %s (it is %s)",
+            twilio_webhook.router.prefix, settings.twilio_webhook_url,
+        )
     else:
         channels["twilio"] = TwilioChannel(
             settings.twilio_account_sid, settings.twilio_auth_token, settings.twilio_whatsapp_from,
