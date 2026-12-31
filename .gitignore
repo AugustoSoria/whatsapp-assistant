@@ -23,3 +23,6 @@ backend/eval/results/
 .vscode/
 .idea/
 .DS_Store
+
+# Video script: for recording, not part of the project
+docs/video-script.md

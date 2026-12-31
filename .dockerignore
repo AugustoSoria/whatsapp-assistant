@@ -10,3 +10,5 @@ backend/data
 backend/eval
 backend/tests
 infra
+docs
+README.md
