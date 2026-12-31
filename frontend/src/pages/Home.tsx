@@ -53,7 +53,7 @@ export default function Home() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <header className="shrink-0 border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:gap-3">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3">
           <Logo className="h-8 w-8 shrink-0 text-brand-800" />
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold leading-tight text-stone-900">Quillwater Dental</p>
@@ -80,7 +80,7 @@ export default function Home() {
       </header>
 
       {/* minmax(0, ...): grid columns may shrink below their content (the row of suggestions is wider than a phone). */}
-      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-[minmax(0,1fr)] gap-8 sm:px-4 sm:py-6 lg:grid-cols-[minmax(0,1fr)_440px]">
+      <main className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 grid-cols-[minmax(0,1fr)] gap-8 sm:px-4 sm:py-6 lg:grid-cols-2">
         <div className="hidden min-h-0 overflow-y-auto overscroll-contain pr-2 lg:block">
           <About />
         </div>
