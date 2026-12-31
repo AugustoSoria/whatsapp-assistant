@@ -113,7 +113,7 @@ export default function Chat() {
         </button>
       </header>
 
-      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-4" aria-live="polite">
         {empty && (
           <div className="mx-auto max-w-sm rounded-xl bg-white/80 px-4 py-3 text-center text-sm text-stone-600 shadow-sm">
             Ask about prices, hours or insurance, book an appointment, or ask for a person. English or Spanish.
